@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.1.0 — 2026-06-14
+Generalized **zero-state rule** added to the (blocking) self-bootstrapping audit + 3 dependency-table rows (tool runtime prereq, external account, remote resource to create). Step 0 now checks git and points first-timers to signup. META class so a skill's own scan regex isn't flagged as a leak.
+
 ## v1.0.0 — 2026-06-14
 Initial public release.
 

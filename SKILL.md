@@ -31,17 +31,20 @@ override per skill.
 
 ## Step 0 — Preflight: detect your GitHub account + tooling (BLOCKING)
 
-This skill pushes to *your* GitHub account via the `gh` CLI. Detect both before
-doing anything — never assume an account or that `gh` is installed.
+This skill pushes to *your* GitHub account via `git` + the `gh` CLI. It works even if the
+user has **never used GitHub before** — detect each prerequisite and build it, never assuming
+an account, `git`, or `gh` already exists.
 
 ```bash
-command -v gh >/dev/null 2>&1 && echo "GH_OK" || echo "NO_GH"
+command -v git >/dev/null 2>&1 && echo "GIT_OK" || echo "NO_GIT"
+command -v gh  >/dev/null 2>&1 && echo "GH_OK"  || echo "NO_GH"
 gh auth status >/dev/null 2>&1 && echo "AUTH_OK" || echo "NO_AUTH"
 gh api user --jq .login 2>/dev/null || echo "NO_LOGIN"
 ```
 
-- **`NO_GH`** → the GitHub CLI isn't installed. Tell the user it's required and give the one install command for their platform (e.g. `brew install gh`, `sudo apt install gh`), then stop until it's present.
-- **`NO_AUTH`** → prompt: *"`gh` isn't authenticated. Run `gh auth login` now? (publishing pushes to your account)"* — the user authenticates; do not proceed until `gh auth status` passes.
+- **`NO_GIT`** → git isn't installed (required — `gh` pushes through it). Give the one install command for their platform (`brew install git`, `sudo apt install git`, …) and stop until present.
+- **`NO_GH`** → the GitHub CLI isn't installed. Give the one install command (`brew install gh`, `sudo apt install gh`, …), then stop until it's present.
+- **`NO_AUTH` / `NO_LOGIN`** → prompt: *"`gh` isn't authenticated. Run `gh auth login` now? (publishing pushes to your account)"* — `gh auth login` walks a first-timer through the browser flow and provisions credentials. If the user has **no GitHub account at all**, point them to <https://github.com/signup> first. Do not proceed until `gh auth status` passes.
 - **`GH_OK` + `AUTH_OK`** → capture the login from `gh api user --jq .login` as **`[GH_ACCOUNT]`**. Use it for every `gh`/URL reference in the steps below. Confirm with the user once: *"Publishing to **[GH_ACCOUNT]** — correct?"*
 
 Only `[GH_ACCOUNT]` from this step is used downstream — there is no default account.
@@ -123,8 +126,19 @@ Account for **every** hit — each must have a runtime **detect→prompt→setup
 | A **hook** (`settings.json` / `UserPromptSubmit`) | detect it in `settings.json`; if absent, offer to merge it and do so (+ `chmod +x` any script) |
 | A **credential / token / API key** | detect it; if absent, prompt the user for it and write the file with safe perms (never inline a value) |
 | **Another skill** it depends on | detect it; if absent, offer to install it (fetch its SKILL.md) |
-| A **tool / binary / package** | detect it (`command -v`, import check); if absent, offer to install it / give the one command |
+| A **tool / binary / package** | detect it (`command -v`, import check); if absent, offer to install it / give the one command — **and detect its own runtime prerequisite** (e.g. `gh` needs `git`; a Python lib needs Python) |
+| An **external account / service** (GitHub, an API provider, a cloud project) | detect whether the user has one; if not, point to the signup/console URL — *a credential cannot exist without the account behind it* |
+| A **remote resource the skill writes to** (a repo, bucket, table, channel) | detect whether it **exists yet**; if not, **create it** (or guide its creation) — never assume a URL/ID the user has no way to provide on a cold start |
 | An **optional** feature (e.g. push-to-your-own-repo) | detect; if unset, state it's optional and offer to enable + do the setup; if declined, continue — but **never silently no-op** |
+
+**Zero-state rule (applies to every published skill).** Audit each prerequisite against a user
+who has **never used the underlying platform before** — not one who is already set up. For every
+dependency, walk the chain to its true cold start and confirm the preflight handles each link:
+*is the base tool installed → is its runtime prerequisite installed → does the user have the
+account/service → is the specific remote resource created → is the credential provisioned?* A
+preflight that asks for a repo URL, an API key, or a project ID **without** a path to create the
+thing it identifies is **incomplete** — it strands a first-time user at the exact step they can't
+do themselves. This is a blocking part of the audit, not a nicety.
 
 `SETUP.md` is still written as a backup reference, but it is the **secondary**
 mechanism — the skill prompting and doing the setup is the real one.
